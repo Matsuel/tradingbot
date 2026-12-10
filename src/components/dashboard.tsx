@@ -132,7 +132,7 @@ export async function Dashboard() {
                         <TableCell className="text-right tabular-nums">{p.qty.toPrecision(4)}</TableCell>
                         <TableCell className="text-right tabular-nums">{usd(p.entryPrice)}</TableCell>
                         <TableCell className="text-right tabular-nums">{usd(p.stopLoss)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{usd(p.takeProfit)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{p.takeProfit == null ? "trailing" : usd(p.takeProfit)}</TableCell>
                         <TableCell className={`text-right tabular-nums ${pnlClass(u)}`}>{signed(u)}</TableCell>
                         <TableCell>{date(p.openedAt)}</TableCell>
                       </TableRow>

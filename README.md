@@ -4,13 +4,16 @@ Bot de **paper trading** : 10 000 $ fictifs, cours réels (yahoo-finance2), aucu
 
 ## Stratégie
 
-Bougies 15 min, sur `BTC-USD` et `ETH-USD` :
+Bougies **4 h** (agrégées depuis des bougies 1 h Yahoo), sur `BTC-USD` et `ETH-USD` :
 
-- **Long** si EMA20 > EMA50 et RSI14 < 70 ; **short** si EMA20 < EMA50 et RSI14 > 30.
-- Stop-loss à 2×ATR14, take-profit à 3×ATR14.
-- Sortie anticipée si la tendance EMA s'inverse.
+- **Long** si EMA20 > EMA50, RSI14 < 70, prix > EMA200 et écart EMA20/EMA50 ≥ 0,5×ATR14 ; **short** symétrique (RSI14 > 30, prix < EMA200).
+- Stop initial à 2×ATR14, puis **trailing stop** à 3×ATR14 du meilleur prix. Pas de take-profit, pas de sortie sur inversion d'EMA.
 - Taille : 1 % du capital risqué au stop, plafonnée à 25 % du capital par position.
 - Frais : 0,1 % à l'entrée et à la sortie.
+
+Les stops sont rejoués à chaque tick sur les bougies 1 h depuis l'ouverture. Les positions ouvertes avant le trailing (sans `entry_atr`) gardent leur stop et leur take-profit fixes.
+
+`bun scripts/backtest.ts` compare des variantes sur l'historique Yahoo (`robust` : découpage par moitié et par symbole).
 
 Paramètres dans `src/lib/strategy.ts`.
 

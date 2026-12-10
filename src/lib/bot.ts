@@ -2,26 +2,28 @@ import { and, eq, isNull } from "drizzle-orm";
 import YahooFinance from "yahoo-finance2";
 import { db } from "@/db";
 import { decisions, equitySnapshots, positions, type Position } from "@/db/schema";
-import type { Candle } from "./indicators";
+import { aggregate, type Candle } from "./indicators";
 import { equityOf, loadPortfolio } from "./portfolio";
 import {
   analyse,
+  CANDLE_MS,
   FEE_RATE,
   findExit,
   grossPnl,
   positionSize,
   stops,
   SYMBOLS,
+  TRAIL_ATR,
   type Analysis,
 } from "./strategy";
 
 const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
-const CANDLE_MS = 15 * 60_000;
 
+// 1h candles: stops are replayed on them, signals on their 4h aggregate (EMA200 needs ~35 days).
 async function fetchCandles(symbol: string) {
   const res = await yf.chart(symbol, {
-    period1: new Date(Date.now() - 5 * 86_400_000),
-    interval: "15m",
+    period1: new Date(Date.now() - 60 * 86_400_000),
+    interval: "1h",
   });
   const candles: Candle[] = res.quotes.flatMap((q) =>
     q.open != null && q.high != null && q.low != null && q.close != null
@@ -49,7 +51,7 @@ async function tickSymbol(symbol: string): Promise<{ price: number; actions: str
   const price = candles[candles.length - 1].close;
   const now = Date.now();
   const analysis: Analysis | null = analyse(
-    candles.filter((c) => c.date.getTime() + CANDLE_MS <= now),
+    aggregate(candles, CANDLE_MS).filter((c) => c.date.getTime() + CANDLE_MS <= now),
   );
   const actions: string[] = [];
 
@@ -60,18 +62,20 @@ async function tickSymbol(symbol: string): Promise<{ price: number; actions: str
 
   let isOpen = Boolean(open);
   if (open) {
-    const exit = findExit(
+    // Positions opened before the trailing stop (no entryAtr) keep their fixed stop and target.
+    const trailing = open.entryAtr != null;
+    const { stopLoss, exit } = findExit(
       open.side,
-      open.stopLoss,
+      trailing ? stops(open.side, open.entryPrice, open.entryAtr!).stopLoss : open.stopLoss,
       open.takeProfit,
       candles.filter((c) => c.date >= open.openedAt),
+      trailing ? TRAIL_ATR * open.entryAtr! : null,
     );
     if (exit) {
       actions.push(await closePosition(open, exit.price, exit.reason));
       isOpen = false;
-    } else if (analysis && analysis.trend !== open.side) {
-      actions.push(await closePosition(open, price, "retournement de tendance"));
-      isOpen = false;
+    } else if (stopLoss !== open.stopLoss) {
+      await db.update(positions).set({ stopLoss }).where(eq(positions.id, open.id));
     }
   }
 
@@ -89,8 +93,9 @@ async function tickSymbol(symbol: string): Promise<{ price: number; actions: str
           qty,
           entryPrice: price,
           ...stops(side, price, analysis.atr),
+          entryAtr: analysis.atr,
           entryFee: qty * price * FEE_RATE,
-          entryReason: `EMA20 ${side === "long" ? ">" : "<"} EMA50, RSI ${analysis.rsi.toFixed(1)}`,
+          entryReason: `EMA20 ${side === "long" ? ">" : "<"} EMA50 (4h), RSI ${analysis.rsi.toFixed(1)}`,
         })
         // The partial unique index rejects a second open position if two ticks overlap.
         .onConflictDoNothing()

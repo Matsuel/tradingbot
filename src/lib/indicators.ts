@@ -64,3 +64,22 @@ export function atr(candles: Candle[], period = 14): number[] {
   }
   return out;
 }
+
+// Merge candles into fixed UTC buckets of `ms` (e.g. 1h candles into 4h candles).
+export function aggregate(candles: Candle[], ms: number): Candle[] {
+  const out: Candle[] = [];
+  let bucket = NaN;
+  for (const c of candles) {
+    const b = Math.floor(c.date.getTime() / ms);
+    const last = out[out.length - 1];
+    if (b === bucket && last) {
+      last.high = Math.max(last.high, c.high);
+      last.low = Math.min(last.low, c.low);
+      last.close = c.close;
+    } else {
+      bucket = b;
+      out.push({ date: new Date(b * ms), open: c.open, high: c.high, low: c.low, close: c.close });
+    }
+  }
+  return out;
+}

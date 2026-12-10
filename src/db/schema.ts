@@ -18,7 +18,8 @@ export const positions = pgTable(
     qty: doublePrecision("qty").notNull(),
     entryPrice: doublePrecision("entry_price").notNull(),
     stopLoss: doublePrecision("stop_loss").notNull(),
-    takeProfit: doublePrecision("take_profit").notNull(),
+    takeProfit: doublePrecision("take_profit"), // null: stop is trailing, no fixed target
+    entryAtr: doublePrecision("entry_atr"), // null on positions opened before the trailing stop
     entryFee: doublePrecision("entry_fee").notNull(),
     openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
     entryReason: text("entry_reason").notNull(),
